@@ -141,9 +141,16 @@ func appendWhere(schema *SchemaMeta, builder sq.SelectBuilder, conditions []Cond
 	return builder
 }
 
-func appendOrder(builder sq.SelectBuilder, orders []Order) sq.SelectBuilder {
+func appendOrder(schema *SchemaMeta, builder sq.SelectBuilder, orders []Order) sq.SelectBuilder {
 	for _, order := range orders {
-		builder = builder.OrderBy(order.SQL())
+		if !schema.HasColumn(order.Column) {
+			continue
+		}
+		direction := "ASC"
+		if strings.EqualFold(order.Sort, "desc") {
+			direction = "DESC"
+		}
+		builder = builder.OrderBy(order.Column + " " + direction)
 	}
 	return builder
 }
@@ -184,7 +191,7 @@ func (dao *DAO[T]) List(ctx context.Context, query *Query) (list []*T, err error
 	builder := psql.Select("*").From(dao.opts.Table)
 	builder = appendWhere(dao.schema, builder, query.Wheres)
 	builder = dao.workspaceFilter(ctx, builder)
-	builder = appendOrder(builder, query.Orders)
+	builder = appendOrder(dao.schema, builder, query.Orders)
 
 	if query.Limit != 0 {
 		builder = builder.Limit(uint64(query.Limit))
@@ -219,7 +226,7 @@ func (dao *DAO[T]) Cursor(ctx context.Context, query *Query) (cursor Cursor[*T],
 	builder := psql.Select("*").From(dao.opts.Table)
 	builder = appendWhere(dao.schema, builder, query.Wheres)
 	builder = dao.workspaceFilter(ctx, builder)
-	builder = appendOrder(builder, query.Orders)
+	builder = appendOrder(dao.schema, builder, query.Orders)
 	builder = builder.Limit(uint64(query.Limit + 1))
 	if query.Offset > 0 {
 		builder = builder.Offset(uint64(query.Offset))
